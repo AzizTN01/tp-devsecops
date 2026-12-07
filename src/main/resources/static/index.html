@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>democyber - Incidents de sécurité</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; }
+    form { display: flex; gap: 8px; }
+    input { flex: 1; }
+    input, select, button { font: inherit; padding: 6px 10px; }
+    li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid #ddd; }
+    ul { list-style: none; padding: 0; }
+    .closed span { text-decoration: line-through; color: #888; }
+  </style>
+</head>
+<body>
+  <h1>Incidents de sécurité</h1>
+  <form id="form">
+    <input id="title" aria-label="Titre" placeholder="Titre de l'incident" maxlength="120" required>
+    <select id="severity" aria-label="Gravité">
+      <option value="LOW">Faible</option>
+      <option value="MEDIUM">Moyenne</option>
+      <option value="HIGH">Élevée</option>
+    </select>
+    <button>Ajouter</button>
+  </form>
+  <p id="error" role="alert"></p>
+  <ul id="list"></ul>
+
+  <script>
+    const labels = { LOW: 'Faible', MEDIUM: 'Moyenne', HIGH: 'Élevée' };
+    const list = document.getElementById('list');
+
+    async function call(url, options) {
+      const response = await fetch(url, options);
+      document.getElementById('error').textContent = response.ok ? '' : 'Erreur ' + response.status;
+      return response;
+    }
+
+    async function refresh() {
+      const incidents = await (await call('/api/incidents')).json();
+      list.replaceChildren(...incidents.map(incident => {
+        const item = document.createElement('li');
+        const text = document.createElement('span');
+        // textContent : le texte saisi n'est jamais interprété comme du HTML (anti-XSS)
+        text.textContent = incident.title + ' - ' + labels[incident.severity];
+        item.append(text);
+        if (incident.closed) {
+          item.className = 'closed';
+        } else {
+          const button = document.createElement('button');
+          button.textContent = 'Clôturer';
+          button.onclick = async () => {
+            await call('/api/incidents/' + incident.id + '/close', { method: 'PATCH' });
+            refresh();
+          };
+          item.append(button);
+        }
+        return item;
+      }));
+    }
+
+    document.getElementById('form').onsubmit = async event => {
+      event.preventDefault();
+      const title = document.getElementById('title');
+      const response = await call('/api/incidents', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: title.value, severity: document.getElementById('severity').value })
+      });
+      if (response.ok) {
+        title.value = '';
+        refresh();
+      }
+    };
+
+    refresh();
+  </script>
+</body>
+</html>
